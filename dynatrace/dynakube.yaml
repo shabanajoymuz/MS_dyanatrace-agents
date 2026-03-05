@@ -1,0 +1,62 @@
+apiVersion: dynatrace.com/v1beta5
+kind: DynaKube
+metadata:
+  name: {secret_name}
+  namespace: {namespace}
+  labels:
+    dynatrace.com/created-by: "dynatrace.kubernetes"
+  annotations:
+    feature.dynatrace.com/k8s-app-enabled: "true"
+spec:
+  apiUrl: https://{environment_id}.live.dynatrace.com/api
+  tokens: {secret_name}  
+
+  metadataEnrichment:
+    enabled: true
+  oneAgent:
+    hostGroup: {host_group}
+    cloudNativeFullStack:
+      nodeSelector:
+        workload: "{nodepool}"
+      tolerations:
+        - effect: NoSchedule
+          key: node-role.kubernetes.io/master
+          operator: Exists
+        - effect: NoSchedule
+          key: node-role.kubernetes.io/control-plane
+          operator: Exists
+        - key: "dedicated"
+          operator: "Equal"
+          value: "{nodepool}"
+  activeGate:
+    capabilities:
+      - routing
+      - kubernetes-monitoring
+      - debugging
+    resources:
+      requests:
+        cpu: 30m
+        memory: 1.5Gi
+      limits:
+        cpu: 100m
+        memory: 1.5Gi
+    nodeSelector:
+      workload: "{nodepool}"
+    tolerations:
+      - effect: NoSchedule
+        key: node-role.kubernetes.io/master
+        operator: Exists
+      - effect: NoSchedule
+        key: node-role.kubernetes.io/control-plane
+        operator: Exists
+      - key: "dedicated"
+        operator: "Equal"
+        value: "{nodepool}"
+  logMonitoring: {}
+  telemetryIngest:
+    protocols:
+      - jaeger
+      - otlp
+      - statsd
+      - zipkin
+    serviceName: telemetry-ingest

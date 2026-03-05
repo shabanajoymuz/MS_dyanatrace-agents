@@ -1,0 +1,156 @@
+trigger:
+  branches:
+    include:
+      - none
+parameters:
+  - name: environment
+    displayName: 'Select Environment'
+    type: string
+    default: dev
+    values:
+      - dev
+      - uat
+      - prod
+
+pool:
+  name: agentpool-linux-nonprod  
+  #dev-sit-adoagentpool
+  #name: uat-cms-fed-sh-adoagentpool
+
+variables:
+  - group: dynatrace-${{ parameters.environment }}
+  - name: dynatrace_namespace
+    value: "dynatrace"
+
+stages:
+  - stage: Deploy
+    displayName: "Deploy Dynatrace Operator"
+    jobs:
+      - job: DeployOperator
+        displayName: "Install Dynatrace Operator"
+        steps:
+            # Authenticate to AKS
+          - task: AzureCLI@2
+            displayName: "Login to AKS"
+            inputs:
+              azureSubscription: $(service_connection)
+              scriptType: pscore
+              scriptLocation: inlineScript
+              inlineScript: |
+                az aks get-credentials `
+                  --resource-group $(resource_group) `
+                  --name $(aks_name) `
+                  --overwrite-existing `
+                  --admin
+
+          - powershell: |
+              Write-Host "Downloading Helm v3..."
+              $helmVersion = "v3.15.3"   # <-- set desired version
+              $url = "https://get.helm.sh/helm-$helmVersion-windows-amd64.zip"
+              $out = "$(Build.SourcesDirectory)\helm.zip"
+
+              Invoke-WebRequest -Uri $url -OutFile $out
+              Expand-Archive $out -DestinationPath "$(Build.SourcesDirectory)\helm"
+              Move-Item "$(Build.SourcesDirectory)\helm\windows-amd64\helm.exe" "C:\Windows\System32\helm.exe" -Force
+
+              Write-Host "Helm installed at: C:\Windows\System32\helm.exe"
+              helm version
+            displayName: "Install Helm v3"
+   
+          - task: PowerShell@2
+            displayName: "Deploy Dynatrace Operator"
+            inputs:
+              targetType: inline
+              script: |
+                Write-Host "Creating namespace if not exists..."
+                kubectl create namespace $(dynatrace_namespace) --dry-run=client -o yaml | kubectl apply -f -
+
+                Write-Host "Replacing environment ID..."
+                (Get-Content "$(Build.SourcesDirectory)/dynatrace/values.yaml") `
+                -replace "{environment_id}", "$(environment_id)" | `
+                Set-Content "$(Build.SourcesDirectory)/dynatrace/values.yaml" 
+
+                Write-Host "Installing Dynatrace Operator..."
+                helm upgrade --install dynatrace-operator oci://public.ecr.aws/dynatrace/dynatrace-operator `
+                        --namespace $(dynatrace_namespace) `
+                        --timeout 10m `
+                        --debug `
+                        --set csidriver.enabled="false" `
+                        --values "$(Build.SourcesDirectory)/dynatrace/values.yaml" 
+       
+          # Create secret with tokens (stored securely in Library Variable Group)
+          - task: PowerShell@2
+            displayName: "Create Dynakube secret"
+            inputs:
+              targetType: inline
+              script: |
+                $namespace = "$(dynatrace_namespace)"
+                $apiToken = "$(dynatrace_operator_token)"
+                $ingestToken = "$(dynatrace_ingest_token)"
+                $secretName = "$(secret_name)"
+
+                Write-Host "Deleting existing Dynakube secret if it exists..."
+                kubectl -n $namespace delete secret $secretName --ignore-not-found
+                
+                Write-Host "Creating new Dynakube secret..."
+                kubectl -n $namespace create secret generic $secretName `
+                  --from-literal="apiToken=$apiToken" `
+                  --from-literal="dataIngestToken=$ingestToken"
+
+                Write-Host "Secret created in namespace $namespace"
+
+         
+      # # Wait for operator pod
+          - task: PowerShell@2
+            displayName: "Wait for Dynatrace Operator readiness"
+            inputs:
+              targetType: inline
+              script: |
+                kubectl -n $(dynatrace_namespace) wait pod `
+                  --for=condition=ready `
+                  --selector=app.kubernetes.io/name=dynatrace-operator,app.kubernetes.io/component=webhook `
+                  --timeout=300s
+        
+        # # Apply Dynakube CR
+          - task: PowerShell@2
+            displayName: "Apply Dynakube Custom Resource"
+            inputs:
+              targetType: inline
+              script: |
+                $dynakubeFile = "$(Build.SourcesDirectory)/dynatrace/dynakube.yaml"
+                $processedFile = "$(Build.SourcesDirectory)/dynatrace/dynakube.processed.yaml"
+                
+                # Check if the file exists
+                if (Test-Path $dynakubeFile) {
+                    $content = Get-Content $dynakubeFile
+                    # Perform replacements
+                    $content = $content -replace "\{environment_id\}", "$(environment_id)" `
+                                        -replace "\{secret_name\}", "$(secret_name)" `
+                                        -replace "\{host_group\}", "$(host_group)" `
+                                        -replace "\{namespace\}", "$(dynatrace_namespace)"
+
+                    # Write to the processed file
+                    $content | Set-Content $processedFile
+
+                    Write-Host "Applying Dynakube Custom Resource from file: $processedFile"
+                    kubectl apply -f $processedFile -n $(dynatrace_namespace)
+
+                    if ($LASTEXITCODE -ne 0) {
+                        Write-Error "Failed to apply Dynakube CR"
+                        exit 1
+                    }
+                } else {
+                    Write-Error "Dynakube YAML file not found: $dynakubeFile"
+                    exit 1
+                }
+
+          # # Verify Pods
+          - task: PowerShell@2
+            displayName: "Check Dynatrace pods"
+            inputs:
+              targetType: inline
+              script: |
+                kubectl get pods -n $(dynatrace_namespace)
+
+
+          

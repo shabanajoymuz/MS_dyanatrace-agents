@@ -1,0 +1,86 @@
+import os
+import requests
+
+# -------------------------
+# Environment variables (from Azure DevOps Library)
+# -------------------------
+dynatrace_url = os.getenv("DYNATRACE_API_URL")
+connection_name = os.getenv("Connection_name", "DefaultLabel")
+
+tenant_id = os.getenv("AZURE_TENANT_ID")
+subscription_id = os.getenv("AZURE_SUBSCRIPTION_ID")
+
+# Secrets (marked SECRET in Library)
+client_id = os.getenv("DYNATRACE_CLIENT_ID")
+client_secret = os.getenv("DYNATRACE_CLIENT_SECRET")
+dynatrace_api_token = os.getenv("DYNATRACE_API_TOKEN")
+
+
+# -------------------------
+# Basic validation
+# -------------------------
+required_vars = {
+    "DYNATRACE_URL": dynatrace_url,
+    "AZURE_TENANT_ID": tenant_id,
+    "AZURE_SUBSCRIPTION_ID": subscription_id
+}
+
+required_secrets = {
+    "DYNATRACE_CLIENT_ID": client_id,
+    "DYNATRACE_CLIENT_SECRET": client_secret,
+    "DYNATRACE_API_TOKEN": dynatrace_api_token
+}
+
+
+missing = [k for k, v in required_secrets.items() if not v]
+if missing:
+    raise RuntimeError(f"Missing secrets from Library/KeyVault: {missing}")
+
+missing = [k for k, v in required_vars.items() if not v]
+if missing:
+    raise ValueError(f"Missing required environment variables: {missing}")
+
+print("Dynatrace URL:", dynatrace_url)
+print("Connection name:", connection_name)
+print("Tenant ID:", tenant_id)
+print("Subscription ID:", subscription_id)
+
+# -------------------------
+# Dynatrace API request
+# -------------------------
+headers = {
+    "Authorization": f"Api-Token {dynatrace_api_token}",
+    "Content-Type": "application/json"
+}
+
+payload = {
+    "label": connection_name,
+    "appId": client_id,
+    "directoryId": tenant_id,
+    "key": client_secret,
+    "active": True,
+    "subscriptions": [
+        {"id": subscription_id}
+    ]
+}
+
+url = f"{dynatrace_url}/api/config/v1/azure/credentials"
+
+response = requests.post(
+    url,
+    headers=headers,
+    json=payload,
+    timeout=30
+)
+
+# -------------------------
+# Handle response
+# -------------------------
+if response.ok:
+    print("Dynatrace Azure credential created successfully")
+    print(response.json())
+else:
+    print("Failed to create Dynatrace Azure credential")
+    print("Status:", response.status_code)
+    print("Response:", response.text)
+    response.raise_for_status()

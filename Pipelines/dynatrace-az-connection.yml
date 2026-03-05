@@ -1,0 +1,59 @@
+
+trigger: none  # Manual trigger only
+
+pr: none  # No PR triggers
+
+parameters:
+  - name: environment
+    displayName: 'Select Environment'
+    type: string
+    default: dev
+    values:
+      - dev
+      - prod
+
+pool:
+  vmImage: 'windows-latest'
+
+variables:
+  # Global common variables
+  - group: dynatrace-${{ parameters.environment }}
+  - group: dynatrace-${{ parameters.environment }}-akv 
+  
+stages:
+- stage: DynatraceAzureIntegration
+  displayName: "Integrate Azure with Dynatrace"
+  jobs:
+  - job: DynatraceIntegration
+    # pool:
+    #   name: $(selfhostedagent)
+
+    steps:
+    - task: UsePythonVersion@0
+      displayName: "Install Python dependencies"
+      inputs:
+        versionSpec: '3.11'   # or 3.10, 3.11 etc.
+    - script: |
+        python -m pip install --upgrade pip
+        pip install requests
+        pip install azure-identity azure-keyvault-secrets requests
+      
+
+    # - task: PythonScript@0
+    #   displayName: "Create Azure Connection"
+    #   inputs:
+    #     scriptSource: 'filePath'
+    #     scriptPath: 'scripts/dynatrace-az-purview'
+
+    - task: PythonScript@0
+      inputs:
+        scriptSource: 'filePath'
+        scriptPath: 'scripts/dynatrace-integration-akv-py'
+      env:
+        DYNATRACE_CLIENT_ID: $(clientId)
+        DYNATRACE_CLIENT_SECRET: $(Prod-sec-Dynatrace)
+        DYNATRACE_API_TOKEN: $(dynatrace-token)
+
+
+        
+   

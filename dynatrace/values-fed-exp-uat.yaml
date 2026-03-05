@@ -1,0 +1,147 @@
+# ============================================================
+# Dynatrace Operator configuration
+# Runs ONLY on FED node pool
+# ============================================================
+
+operator:
+  image: public.ecr.aws/dynatrace/dynatrace-operator:1.7.2
+  replicas: 1
+
+  nodeSelector:
+    workload: fed
+
+  requests:
+    cpu: 50m
+    memory: 64Mi
+
+  tolerations:
+    - key: "dedicated"
+      operator: "Equal"
+      value: "fed"
+      effect: "NoSchedule"
+
+
+# ============================================================
+# Webhook (runs only on FED)
+# ============================================================
+
+webhook:
+  enabled: true
+
+  nodeSelector:
+    workload: fed
+
+  requests:
+    cpu: 50m
+    memory: 64Mi
+
+  tolerations:
+    - key: "dedicated"
+      operator: "Equal"
+      value: "fed"
+      effect: "NoSchedule"
+
+
+# ============================================================
+# CSI Driver (runs only on FED)
+# ============================================================
+
+csidriver:
+  enabled: true
+
+  nodeSelector:
+    workload: fed
+
+  tolerations:
+    - key: "dedicated"
+      operator: "Equal"
+      value: "fed"
+      effect: "NoSchedule"
+
+  server:
+    nodeSelector:
+      workload: fed
+
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+
+    tolerations:
+      - key: "dedicated"
+        operator: "Equal"
+        value: "fed"
+        effect: "NoSchedule"
+
+
+# ============================================================
+# Dynakube Configuration
+# ============================================================
+
+dynakube:
+  apiUrl: https://{environment_id}.live.dynatrace.com/api
+
+  tokens:
+    name: dynakube
+
+
+  # ----------------------------------------------------------
+  # OneAgent → Runs on ALL nodes (FED + EXP)
+  # ----------------------------------------------------------
+  oneAgent:
+    classicFullStack:
+      resources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+
+      tolerations:
+        - key: "dedicated"
+          operator: "Equal"
+          value: "fed"
+          effect: "NoSchedule"
+        - key: "dedicated"
+          operator: "Equal"
+          value: "exp"
+          effect: "NoSchedule"
+
+
+  # ----------------------------------------------------------
+  # ActiveGate → Runs ONLY on FED
+  # ----------------------------------------------------------
+  activeGate:
+    capabilities:
+      - routing
+      - kubernetes-monitoring
+
+    nodeSelector:
+      workload: fed
+
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+
+    tolerations:
+      - key: "dedicated"
+        operator: "Equal"
+        value: "fed"
+        effect: "NoSchedule"
+
+    useActiveGateProxy: true   # Required for private AKS
+
+
+  # ----------------------------------------------------------
+  # Network
+  # ----------------------------------------------------------
+  network:
+    portSsl: 443
+    sslProtocols: "TLSv1.3"
+
+
+# ============================================================
+# RBAC
+# ============================================================
+
+rbac:
+  create: true

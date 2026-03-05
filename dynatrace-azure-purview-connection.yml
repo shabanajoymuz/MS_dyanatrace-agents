@@ -1,0 +1,73 @@
+
+trigger: none  # Manual trigger only
+
+pr: none  # No PR triggers
+
+parameters:
+  - name: environment
+    displayName: 'Select Environment'
+    type: string
+    default: dev
+    values:
+      - dev
+      - uat
+      - prod
+
+# pool:
+#   name: 'adopool'
+
+variables:
+  # Global common variables
+  - group: dynatrace-dev
+  - group: dynatrace-dev-akv 
+  
+stages:
+- stage: DynatraceAzureIntegration
+  displayName: "Integrate Azure with Dynatrace"
+  jobs:
+  - job: DynatraceIntegration
+    pool:
+      name: 'dev-sit-adoagentpool'
+
+    steps:
+    - task: UsePythonVersion@0
+      displayName: "Install Python dependencies"
+      inputs:
+        versionSpec: '3.11'   # or 3.10, 3.11 etc.
+    - script: |
+        python -m pip install --upgrade pip
+        pip install requests
+        pip install azure-identity azure-keyvault-secrets requests
+      
+
+    # - task: PythonScript@0
+    #   displayName: "Create Azure Connection"
+    #   inputs:
+    #     scriptSource: 'filePath'
+    #     scriptPath: 'scripts/dynatrace-az-purview'
+
+    # - task: PythonScript@0
+    #   inputs:
+    #     scriptSource: 'filePath'
+    #     scriptPath: 'scripts/dynatrace-az-purview-sahred'
+    #   env:
+    #     DYNATRACE_CLIENT_ID: $(dev-dynatrace-sec-spncid)
+    #     DYNATRACE_CLIENT_SECRET: $(dev-dynatrace-sec-spncsv)
+    #     DYNATRACE_API_TOKEN: $(dev-dynatrace-sec-apitoken)
+
+    - task: PowerShell@2
+      displayName: "Create Dynatrace Azure Integration"
+      inputs:
+        pwsh: true
+        filePath: 'scripts/dynatrace-az-purview-sahred.ps1'
+      env:
+        dynatracePlatformToken: $(dev-dynatrace-sec-apitoken)
+        dynatraceUrl: $(DYNATRACE_API_URL)
+        clientId: $(dev-dynatrace-sec-spncid)
+        clientSecret: $(dev-dynatrace-sec-spncsv)
+        AZURE_TENANT_ID: $(AZURE_TENANT_ID)
+        ConnectionName: $(purview_connection_name)
+
+
+        
+   

@@ -1,0 +1,118 @@
+namespace: dynatrace
+
+operator:
+  image: public.ecr.aws/dynatrace/dynatrace-operator:1.7.2
+  replicas: 1
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  tolerations:
+    - key: "dedicated"
+      operator: "Equal"
+      value: "{nodepool}"
+      effect: "NoSchedule"
+    - key: "node-role.kubernetes.io/master"
+      operator: "Exists"
+      effect: "NoSchedule"
+    - key: "node-role.kubernetes.io/control-plane"
+      operator: "Exists"
+      effect: "NoSchedule"
+
+webhook:
+  enabled: true
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  tolerations:
+    - key: "dedicated"
+      operator: "Equal"
+      value: "{nodepool}"
+      effect: "NoSchedule"
+    - key: "node-role.kubernetes.io/master"
+      operator: "Exists"
+      effect: "NoSchedule"
+    - key: "node-role.kubernetes.io/control-plane"
+      operator: "Exists"
+      effect: "NoSchedule"
+
+csidriver:
+  enabled: true
+  tolerations:
+    - key: "dedicated"
+      operator: "Equal"
+      value: "{nodepool}"
+      effect: "NoSchedule"
+    - key: "node-role.kubernetes.io/master"
+      operator: "Exists"
+      effect: "NoSchedule"
+    - key: "node-role.kubernetes.io/control-plane"
+      operator: "Exists"
+      effect: "NoSchedule"
+  server:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+    tolerations:
+      - key: "dedicated"
+        operator: "Equal"
+        value: "{nodepool}"
+        effect: "NoSchedule"
+      - key: "node-role.kubernetes.io/master"
+        operator: "Exists"
+        effect: "NoSchedule"
+      - key: "node-role.kubernetes.io/control-plane"
+        operator: "Exists"
+        effect: "NoSchedule"
+
+dynakube:
+  apiUrl: https://{environment_id}.live.dynatrace.com/api
+  tokens:
+    name: dynakube
+
+  oneAgent:
+    cloudNativeFullStack:
+      # DaemonSet will schedule OneAgent on all nodes
+      resources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+      tolerations:
+        - key: "dedicated"
+          operator: "Equal"
+          value: "{nodepool}"
+          effect: "NoSchedule"
+        - key: "node-role.kubernetes.io/master"
+          operator: "Exists"
+          effect: "NoSchedule"
+        - key: "node-role.kubernetes.io/control-plane"
+          operator: "Exists"
+          effect: "NoSchedule"
+
+  activeGate:
+    capabilities:
+      - routing
+      - kubernetes-monitoring
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+    tolerations:
+      - key: "dedicated"
+        operator: "Equal"
+        value: "{nodepool}"
+        effect: "NoSchedule"
+      - key: "node-role.kubernetes.io/master"
+        operator: "Exists"
+        effect: "NoSchedule"
+      - key: "node-role.kubernetes.io/control-plane"
+        operator: "Exists"
+        effect: "NoSchedule"
+    useActiveGateProxy: true   # routes traffic via ActiveGate in private AKS
+
+  network:
+    portSsl: 443
+    sslProtocols: "TLSv1.3"
+
+rbac:
+  create: true

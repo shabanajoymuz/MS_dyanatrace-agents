@@ -1,0 +1,51 @@
+import os
+import json
+import random
+import string
+import requests
+
+# --------------------------------------------------
+# Required environment variables
+# --------------------------------------------------
+required_env_vars = [
+    "platform_token",
+    "dynatrace_url",
+    "purview_connection_name",
+    "AZURE_TENANT_ID",
+    "DYNATRACE_CLIENT_ID",
+    "DYNATRACE_CLIENT_SECRET"
+]
+
+missing = [v for v in required_env_vars if not os.getenv(v)]
+if missing:
+    raise RuntimeError(f"Missing environment variables: {missing}")
+
+dynatrace_url = os.getenv("dynatrace_url")
+platform_token = os.getenv("platform_token")
+connection_name = os.getenv("purview_connection_name")
+directory_id = os.getenv("azure_tenant_id")
+client_id = os.getenv("DYNATRACE_CLIENT_ID")
+client_secret = os.getenv("DYNATRACE_CLIENT_SECRET")
+ACCOUNT_UUID = os.getenv("ACCOUNT_UUID")
+
+print("Dynatrace URL:", dynatrace_url)
+print("Connection name:", connection_name)
+print("Tenant ID:", directory_id)
+print("client id URL:", client_id)
+print("client secret:", client_secret)
+print("api token ID:", platform_token)
+
+
+
+token_url = "https://sso.dynatrace.com/sso/oauth2/token"
+payload = {
+    'grant_type': 'client_credentials',
+    'client_id': client_id,
+    'client_secret': client_secret,
+    'scope': 'account-idm-read account-idm-write',
+    'resource': f'urn:dtaccount:{ACCOUNT_UUID}'
+}
+
+auth_response = requests.post(token_url, data=payload)
+auth_response.raise_for_status()
+bearer_token = auth_response.json().get('access_token')
